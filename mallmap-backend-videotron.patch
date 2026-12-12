@@ -1,0 +1,204 @@
+diff --git a/app/Http/Controllers/VideotronController.php b/app/Http/Controllers/VideotronController.php
+index 670a43d..1cfeaa0 100644
+--- a/app/Http/Controllers/VideotronController.php
++++ b/app/Http/Controllers/VideotronController.php
+@@ -2,14 +2,38 @@
+ 
+ namespace App\Http\Controllers;
+ 
++use App\Models\{Floor, Videotron};
+ use Illuminate\Http\Request;
++use Illuminate\Validation\ValidationException;
+ 
+ class VideotronController extends CrudController
+ {
+-    protected string $model = \App\Models\Videotron::class;
++    protected string $model = Videotron::class;
+ 
+     protected function rules(): array { return [
+-        'floor_id' => 'required|exists:floors,id', 'name' => 'required|string|max:120',
++        'site_id' => 'required|exists:sites,id',
++        'floor_id' => 'nullable|exists:floors,id', // kosong = di luar lantai (parkiran, fasad, dll.)
++        'name' => 'required|string|max:120',
+         'location_desc' => 'nullable|string|max:255',
+         'x' => 'required|numeric', 'y' => 'required|numeric']; }
+-}
+\ No newline at end of file
++
++    protected function validated(Request $r, bool $update = false): array
++    {
++        // aplikasi versi lama hanya mengirim floor_id: tempatnya diambil dari lantai
++        if (!$update && !$r->filled('site_id') && $r->filled('floor_id')) {
++            $r->merge(['site_id' => Floor::whereKey($r->input('floor_id'))->value('site_id')]);
++        }
++
++        $data = parent::validated($r, $update);
++
++        $current = $update ? Videotron::findOrFail($r->route('videotron')) : null;
++        $siteId = $data['site_id'] ?? $current?->site_id;
++        $floorId = array_key_exists('floor_id', $data) ? $data['floor_id'] : $current?->floor_id;
++
++        if ($floorId && Floor::whereKey($floorId)->where('site_id', $siteId)->doesntExist()) {
++            throw ValidationException::withMessages(['floor_id' => 'Lantai bukan bagian dari tempat yang dipilih.']);
++        }
++
++        return $data;
++    }
++}
+diff --git a/app/Models/Videotron.php b/app/Models/Videotron.php
+index c9ecf41..1074c20 100644
+--- a/app/Models/Videotron.php
++++ b/app/Models/Videotron.php
+@@ -7,6 +7,6 @@
+ class Videotron extends Model {
+     public $timestamps = false;
+     protected $guarded = [];
+-    protected $casts = ['x' => 'float', 'y' => 'float'];
++    protected $casts = ['site_id' => 'integer', 'floor_id' => 'integer', 'x' => 'float', 'y' => 'float'];
+ }
+ 
+diff --git a/database/migrations/2026_12_12_000000_videotrons_belong_to_site.php b/database/migrations/2026_12_12_000000_videotrons_belong_to_site.php
+new file mode 100644
+index 0000000..7f98643
+--- /dev/null
++++ b/database/migrations/2026_12_12_000000_videotrons_belong_to_site.php
+@@ -0,0 +1,51 @@
++<?php
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++// Videotron wajib milik sebuah tempat; lantainya opsional (parkiran, fasad, dll.).
++return new class extends Migration {
++    // SQLite membangun ulang tabel saat kolom diubah. Di dalam transaksi, foreign key tidak bisa
++    // dimatikan sehingga ad_schedules ikut terhapus (cascade).
++    public $withinTransaction = false;
++
++    public function up(): void
++    {
++        Schema::table('videotrons', function (Blueprint $t) {
++            $t->foreignId('site_id')->nullable()->constrained()->cascadeOnDelete();
++        });
++
++        DB::statement('UPDATE videotrons SET site_id = (SELECT site_id FROM floors WHERE floors.id = videotrons.floor_id)');
++
++        Schema::table('videotrons', function (Blueprint $t) {
++            $t->dropForeign(['floor_id']);
++        });
++
++        Schema::table('videotrons', function (Blueprint $t) {
++            $t->unsignedBigInteger('site_id')->nullable(false)->change();
++            $t->unsignedBigInteger('floor_id')->nullable()->change();
++            $t->foreign('floor_id')->references('id')->on('floors')->nullOnDelete();
++        });
++    }
++
++    // Perhatian: videotron tanpa lantai tidak bisa disimpan di skema lama, jadi ikut terhapus.
++    public function down(): void
++    {
++        DB::table('videotrons')->whereNull('floor_id')->delete();
++
++        Schema::table('videotrons', function (Blueprint $t) {
++            $t->dropForeign(['floor_id']);
++            $t->dropForeign(['site_id']);
++        });
++
++        Schema::table('videotrons', function (Blueprint $t) {
++            $t->dropColumn('site_id');
++        });
++
++        Schema::table('videotrons', function (Blueprint $t) {
++            $t->unsignedBigInteger('floor_id')->nullable(false)->change();
++            $t->foreign('floor_id')->references('id')->on('floors')->cascadeOnDelete();
++        });
++    }
++};
+diff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php
+index 682e908..c0282bd 100644
+--- a/database/seeders/DatabaseSeeder.php
++++ b/database/seeders/DatabaseSeeder.php
+@@ -62,7 +62,7 @@ public function run(): void
+             Event::create(['venue_id' => $vid[$v], 'title' => $t, 'description' => $d, 'start_at' => $s, 'end_at' => $e]);
+         }
+ 
+-        $vt = Videotron::create(['floor_id' => $fl[1], 'name' => 'Videotron Lantai 1 Timur',
++        $vt = Videotron::create(['site_id' => $royal->id, 'floor_id' => $fl[1], 'name' => 'Videotron Lantai 1 Timur',
+             'location_desc' => 'Dekat pintu timur lantai 1', 'x' => 950, 'y' => 230]);
+ 
+         $ads = [];
+diff --git a/tests/Feature/VideotronTest.php b/tests/Feature/VideotronTest.php
+new file mode 100644
+index 0000000..d4367c0
+--- /dev/null
++++ b/tests/Feature/VideotronTest.php
+@@ -0,0 +1,69 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{AdContent, AdSchedule, Floor, Site, User, Videotron};
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Laravel\Sanctum\Sanctum;
++use Tests\TestCase;
++
++class VideotronTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private function site(string $name): Site
++    {
++        return Site::create(['name' => $name, 'lat' => -7.3, 'lng' => 112.7]);
++    }
++
++    private function payload(array $extra): array
++    {
++        return $extra + ['name' => 'VT', 'location_desc' => 'Parkiran timur', 'x' => 950, 'y' => 230];
++    }
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        Sanctum::actingAs(User::factory()->create());
++    }
++
++    public function test_videotron_can_exist_without_floor(): void
++    {
++        $site = $this->site('A');
++
++        $this->postJson('/api/admin/videotrons', $this->payload(['site_id' => $site->id, 'floor_id' => null]))
++            ->assertCreated()->assertJsonPath('floor_id', null)->assertJsonPath('site_id', $site->id);
++    }
++
++    public function test_floor_must_belong_to_site(): void
++    {
++        $a = $this->site('A');
++        $floorB = Floor::create(['site_id' => $this->site('B')->id, 'level' => 1, 'name' => 'Lantai 1']);
++
++        $this->postJson('/api/admin/videotrons', $this->payload(['site_id' => $a->id, 'floor_id' => $floorB->id]))
++            ->assertUnprocessable()->assertJsonValidationErrors('floor_id');
++    }
++
++    public function test_old_client_sending_only_floor_still_works(): void
++    {
++        $site = $this->site('A');
++        $floor = Floor::create(['site_id' => $site->id, 'level' => 1, 'name' => 'Lantai 1']);
++
++        $this->postJson('/api/admin/videotrons', $this->payload(['floor_id' => $floor->id]))
++            ->assertCreated()->assertJsonPath('site_id', $site->id);
++    }
++
++    public function test_deleting_floor_keeps_videotron_and_schedule(): void
++    {
++        $site = $this->site('A');
++        $floor = Floor::create(['site_id' => $site->id, 'level' => -2, 'name' => 'LG']);
++        $vt = Videotron::create($this->payload(['site_id' => $site->id, 'floor_id' => $floor->id]));
++        $ad = AdContent::create(['title' => 'Iklan']);
++        AdSchedule::create(['videotron_id' => $vt->id, 'ad_content_id' => $ad->id, 'start_at' => '08:00', 'end_at' => '09:00']);
++
++        $this->deleteJson("/api/admin/floors/{$floor->id}")->assertOk();
++
++        $this->assertNull($vt->fresh()->floor_id);
++        $this->assertDatabaseCount('ad_schedules', 1);
++    }
++}

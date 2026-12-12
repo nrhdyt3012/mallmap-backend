@@ -2,14 +2,38 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\{Floor, Videotron};
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class VideotronController extends CrudController
 {
-    protected string $model = \App\Models\Videotron::class;
+    protected string $model = Videotron::class;
 
     protected function rules(): array { return [
-        'floor_id' => 'required|exists:floors,id', 'name' => 'required|string|max:120',
+        'site_id' => 'required|exists:sites,id',
+        'floor_id' => 'nullable|exists:floors,id', // kosong = di luar lantai (parkiran, fasad, dll.)
+        'name' => 'required|string|max:120',
         'location_desc' => 'nullable|string|max:255',
         'x' => 'required|numeric', 'y' => 'required|numeric']; }
+
+    protected function validated(Request $r, bool $update = false): array
+    {
+        // aplikasi versi lama hanya mengirim floor_id: tempatnya diambil dari lantai
+        if (!$update && !$r->filled('site_id') && $r->filled('floor_id')) {
+            $r->merge(['site_id' => Floor::whereKey($r->input('floor_id'))->value('site_id')]);
+        }
+
+        $data = parent::validated($r, $update);
+
+        $current = $update ? Videotron::findOrFail($r->route('videotron')) : null;
+        $siteId = $data['site_id'] ?? $current?->site_id;
+        $floorId = array_key_exists('floor_id', $data) ? $data['floor_id'] : $current?->floor_id;
+
+        if ($floorId && Floor::whereKey($floorId)->where('site_id', $siteId)->doesntExist()) {
+            throw ValidationException::withMessages(['floor_id' => 'Lantai bukan bagian dari tempat yang dipilih.']);
+        }
+
+        return $data;
+    }
 }

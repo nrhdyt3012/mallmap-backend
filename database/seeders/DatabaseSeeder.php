@@ -62,7 +62,7 @@ class DatabaseSeeder extends Seeder
             Event::create(['venue_id' => $vid[$v], 'title' => $t, 'description' => $d, 'start_at' => $s, 'end_at' => $e]);
         }
 
-        $vt = Videotron::create(['floor_id' => $fl[1], 'name' => 'Videotron Lantai 1 Timur',
+        $vt = Videotron::create(['site_id' => $royal->id, 'floor_id' => $fl[1], 'name' => 'Videotron Lantai 1 Timur',
             'location_desc' => 'Dekat pintu timur lantai 1', 'x' => 950, 'y' => 230]);
 
         $ads = [];

@@ -7,6 +7,6 @@ use Illuminate\Database\Eloquent\Model;
 class Videotron extends Model {
     public $timestamps = false;
     protected $guarded = [];
-    protected $casts = ['x' => 'float', 'y' => 'float'];
+    protected $casts = ['site_id' => 'integer', 'floor_id' => 'integer', 'x' => 'float', 'y' => 'float'];
 }
 
