@@ -12,7 +12,7 @@ class DataController extends Controller
             'floors' => Floor::orderBy('id')->get(),
             'categories' => Category::orderBy('id')->get(),
             'venues' => Venue::orderBy('id')->get(),
-            'events' => Event::orderBy('start_at')->get(),
+            'events' => Event::with(['venues', 'sites'])->orderBy('start_at')->get(),
             'videotrons' => Videotron::orderBy('id')->get(),
             'ad_contents' => AdContent::orderBy('id')->get(),
             'ad_schedules' => AdSchedule::orderBy('id')->get(),

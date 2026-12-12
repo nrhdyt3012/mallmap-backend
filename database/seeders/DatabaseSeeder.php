@@ -59,7 +59,8 @@ class DatabaseSeeder extends Seeder
             ['Atrium Lantai 1', 'Band Tipe-X Live', 'Penampilan band live.', '2026-12-12 19:00:00', '2026-12-12 21:00:00'],
             ['XXI Cinema', 'Nonton Bareng Premiere', 'Pemutaran perdana film terbaru.', '2026-12-18 19:00:00', '2026-12-18 22:00:00'],
         ] as [$v, $t, $d, $s, $e]) {
-            Event::create(['venue_id' => $vid[$v], 'title' => $t, 'description' => $d, 'start_at' => $s, 'end_at' => $e]);
+            Event::create(['title' => $t, 'description' => $d, 'start_at' => $s, 'end_at' => $e])
+                ->link([$vid[$v]], [Venue::find($vid[$v])->floor->site_id]);
         }
 
         $vt = Videotron::create(['site_id' => $royal->id, 'floor_id' => $fl[1], 'name' => 'Videotron Lantai 1 Timur',
