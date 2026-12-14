@@ -15,7 +15,14 @@ class VideotronController extends CrudController
         'floor_id' => 'nullable|exists:floors,id', // kosong = di luar lantai (parkiran, fasad, dll.)
         'name' => 'required|string|max:120',
         'location_desc' => 'nullable|string|max:255',
-        'x' => 'required|numeric', 'y' => 'required|numeric']; }
+        'x' => 'required|numeric', 'y' => 'required|numeric',
+        // spesifikasi layar dan jam operasional (kosong = 24 jam)
+        'screen_size' => 'nullable|string|max:40',
+        'orientation' => 'nullable|in:landscape,portrait',
+        'resolution' => 'nullable|string|max:20',
+        'aspect_ratio' => 'nullable|string|max:10',
+        'open_at' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+        'close_at' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/']]; }
 
     protected function validated(Request $r, bool $update = false): array
     {

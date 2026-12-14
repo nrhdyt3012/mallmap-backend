@@ -14,7 +14,7 @@ class EventTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(['role' => 'admin']));
     }
 
     private function site(string $name = 'A'): Site

@@ -9,10 +9,15 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        User::updateOrCreate(['email' => 'admin@mallmap.test'], [
-            'name' => 'Admin Demo',
-            'password' => Hash::make(env('ADMIN_PASSWORD', 'admin123')),
-        ]);
+        // Superadmin demo hanya dibuat bila belum ada superadmin sama sekali.
+        if (!User::where('role', 'superadmin')->exists()) {
+            // firstOrCreate: kata sandi yang sudah diganti tidak tertimpa saat seed dijalankan lagi
+            User::firstOrCreate(['email' => 'admin@mallmap.test'], [
+                'name' => 'Superadmin Demo',
+                'role' => 'superadmin',
+                'password' => Hash::make(env('ADMIN_PASSWORD', 'admin123')),
+            ]);
+        }
 
         if (Site::exists()) return;   // data demo hanya diisi sekali
 

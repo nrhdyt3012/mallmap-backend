@@ -1,0 +1,112 @@
+diff --git a/app/Http/Controllers/UserController.php b/app/Http/Controllers/UserController.php
+index e3683a4..5326bdd 100644
+--- a/app/Http/Controllers/UserController.php
++++ b/app/Http/Controllers/UserController.php
+@@ -51,7 +51,8 @@ private function data(Request $r, ?User $user = null): array
+         return $r->validate([
+             'name' => 'required|string|max:100',
+             'gender' => 'required|in:laki-laki,perempuan',
+-            'role' => 'required|in:admin,superadmin', // viewer = tamu tanpa akun
++            // hanya satu superadmin: akun baru dan akun lain selalu admin
++            'role' => ['required', Rule::in($user?->role === 'superadmin' ? ['superadmin'] : ['admin'])],
+             'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user?->id)],
+             'password' => [$user ? 'nullable' : 'required', 'string', 'min:8'],
+         ], ['email.unique' => 'Email sudah terdaftar']);
+diff --git a/database/migrations/2026_12_15_000000_keep_single_superadmin.php b/database/migrations/2026_12_15_000000_keep_single_superadmin.php
+new file mode 100644
+index 0000000..43032c8
+--- /dev/null
++++ b/database/migrations/2026_12_15_000000_keep_single_superadmin.php
+@@ -0,0 +1,19 @@
++<?php
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Support\Facades\DB;
++
++// Superadmin hanya satu: akun paling lama tetap superadmin, sisanya menjadi admin.
++return new class extends Migration {
++    public function up(): void
++    {
++        $keep = DB::table('users')->where('role', 'superadmin')->min('id');
++        if ($keep) {
++            DB::table('users')->where('role', 'superadmin')->where('id', '!=', $keep)->update(['role' => 'admin']);
++        }
++    }
++
++    public function down(): void
++    {
++        // peran lama tidak diketahui lagi, jadi tidak dikembalikan
++    }
++};
+diff --git a/database/seeders/DatabaseSeeder.php b/database/seeders/DatabaseSeeder.php
+index 931254d..97e13ac 100644
+--- a/database/seeders/DatabaseSeeder.php
++++ b/database/seeders/DatabaseSeeder.php
+@@ -9,12 +9,15 @@ class DatabaseSeeder extends Seeder
+ {
+     public function run(): void
+     {
+-        // firstOrCreate: kata sandi yang sudah diganti tidak tertimpa saat seed dijalankan lagi
+-        User::firstOrCreate(['email' => 'admin@mallmap.test'], [
+-            'name' => 'Superadmin Demo',
+-            'role' => 'superadmin',
+-            'password' => Hash::make(env('ADMIN_PASSWORD', 'admin123')),
+-        ]);
++        // Superadmin demo hanya dibuat bila belum ada superadmin sama sekali.
++        if (!User::where('role', 'superadmin')->exists()) {
++            // firstOrCreate: kata sandi yang sudah diganti tidak tertimpa saat seed dijalankan lagi
++            User::firstOrCreate(['email' => 'admin@mallmap.test'], [
++                'name' => 'Superadmin Demo',
++                'role' => 'superadmin',
++                'password' => Hash::make(env('ADMIN_PASSWORD', 'admin123')),
++            ]);
++        }
+ 
+         if (Site::exists()) return;   // data demo hanya diisi sekali
+ 
+diff --git a/tests/Feature/RoleTest.php b/tests/Feature/RoleTest.php
+index bd15892..4cff885 100644
+--- a/tests/Feature/RoleTest.php
++++ b/tests/Feature/RoleTest.php
+@@ -4,6 +4,7 @@
+ 
+ use App\Models\User;
+ use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\Hash;
+ use Laravel\Sanctum\Sanctum;
+ use Tests\TestCase;
+ 
+@@ -40,16 +41,27 @@ public function test_admin_manages_content_but_not_users(): void
+         $this->getJson('/api/admin/users')->assertForbidden();
+     }
+ 
+-    public function test_superadmin_manages_users_but_not_own_role(): void
++    public function test_only_one_superadmin(): void
+     {
+-        $me = $this->as('superadmin');
++        $this->as('superadmin');
++        $this->postJson('/api/admin/users', $this->person + ['role' => 'superadmin'])->assertJsonValidationErrors('role');
+         $id = $this->postJson('/api/admin/users', $this->person + ['role' => 'admin'])->assertCreated()->json('id');
+-        $this->putJson("/api/admin/users/$id", ['name' => 'Budi', 'gender' => 'laki-laki', 'email' => 'budi@mail.com', 'role' => 'superadmin', 'password' => ''])
+-            ->assertOk()->assertJsonPath('role', 'superadmin');
+-        $this->putJson("/api/admin/users/{$me->id}", ['name' => 'A', 'gender' => 'perempuan', 'email' => $me->email, 'role' => 'viewer'])
+-            ->assertUnprocessable();
++        $this->putJson("/api/admin/users/$id", ['role' => 'superadmin'] + $this->person)->assertJsonValidationErrors('role');
++    }
++
++    public function test_superadmin_changes_own_and_admin_passwords(): void
++    {
++        $me = $this->as('superadmin');
++        $admin = User::factory()->create(['role' => 'admin']);
++
++        foreach ([$me, $admin] as $user) {
++            $this->putJson("/api/admin/users/{$user->id}", [
++                'name' => 'N', 'gender' => 'laki-laki', 'email' => $user->email,
++                'role' => $user->role, 'password' => 'sandiBaru123',
++            ])->assertOk();
++            $this->assertTrue(Hash::check('sandiBaru123', $user->fresh()->password));
++        }
+         $this->deleteJson("/api/admin/users/{$me->id}")->assertUnprocessable();
+-        $this->deleteJson("/api/admin/users/$id")->assertOk();
+     }
+ 
+     public function test_guest_is_rejected(): void

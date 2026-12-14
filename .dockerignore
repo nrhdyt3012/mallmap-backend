@@ -1,4 +1,8 @@
+.env
+.env.*
 vendor
 node_modules
-.env
+.git
 storage/logs/*
+database/*.sqlite
+tests

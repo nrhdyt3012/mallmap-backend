@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
     $middleware->trustProxies(at: '*');
+    $middleware->alias(['role' => \App\Http\Middleware\EnsureRole::class]);
     // jangan ubah "" menjadi null di API (model aplikasi memakai String non-null)
     $middleware->convertEmptyStringsToNull(except: [fn ($request) => $request->is('api/*')]);
 })

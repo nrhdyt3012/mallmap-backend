@@ -24,7 +24,7 @@ class VideotronTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(['role' => 'admin']));
     }
 
     public function test_videotron_can_exist_without_floor(): void
