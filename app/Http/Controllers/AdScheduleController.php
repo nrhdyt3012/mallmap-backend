@@ -27,19 +27,9 @@ class AdScheduleController extends Controller
             'days' => ['nullable', 'regex:' . self::HARI],
             'items' => 'required|array|min:1',
             'items.*.ad_content_id' => 'required|integer|exists:ad_contents,id',
-            'items.*.start_date' => 'nullable|date_format:Y-m-d',
-            'items.*.end_date' => 'nullable|date_format:Y-m-d',
-            'items.*.daily_target' => 'nullable|integer|min:0|max:100000',
             'old_ids' => 'array',
             'old_ids.*' => 'integer',
         ]);
-        foreach ($d['items'] as $item) {
-            abort_if(
-                !empty($item['start_date']) && !empty($item['end_date']) && $item['end_date'] < $item['start_date'],
-                422, 'Tanggal selesai kontrak sebelum tanggal mulai'
-            );
-        }
-
         $days = ($d['days'] ?? '') ?: '1234567';
         $old = $d['old_ids'] ?? [];
         abort_if($this->bentrok($d['videotron_id'], $d['start_at'], $d['end_at'], $days, $old), 422, 'Jadwal bentrok');
@@ -51,8 +41,6 @@ class AdScheduleController extends Controller
                     'videotron_id' => $d['videotron_id'], 'ad_content_id' => $item['ad_content_id'],
                     'start_at' => $d['start_at'], 'end_at' => $d['end_at'], 'play_order' => $i + 1,
                     'days' => $days,
-                    'start_date' => $item['start_date'] ?? '', 'end_date' => $item['end_date'] ?? '',
-                    'daily_target' => $item['daily_target'] ?? 0,
                 ]);
             }
         });

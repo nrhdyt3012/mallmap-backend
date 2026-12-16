@@ -38,14 +38,17 @@ class AdScheduleTest extends TestCase
         ];
     }
 
-    public function test_contract_fields_are_saved_and_returned(): void
+    public function test_days_are_saved_and_contract_lives_on_content(): void
     {
-        $this->postJson('/api/admin/ad-schedules/block', $this->block('08:00', '12:00', '12345',
-            ['start_date' => '2026-12-01', 'end_date' => '2026-12-31', 'daily_target' => 400]))->assertOk();
+        $this->postJson('/api/admin/ad-schedules/block', $this->block('08:00', '12:00', '12345'))->assertOk();
+        $this->putJson("/api/admin/ad-contents/{$this->ad->id}", [
+            'title' => 'Iklan', 'advertiser' => '', 'duration_sec' => 15, 'video_url' => '', 'is_image' => false,
+            'start_date' => '2026-12-01', 'end_date' => '2026-12-31',
+        ])->assertOk();
 
         $this->getJson('/api/data')->assertJsonPath('ad_schedules.0.days', '12345')
-            ->assertJsonPath('ad_schedules.0.start_date', '2026-12-01')
-            ->assertJsonPath('ad_schedules.0.daily_target', 400)
+            ->assertJsonPath('ad_contents.0.start_date', '2026-12-01')
+            ->assertJsonMissingPath('ad_schedules.0.daily_target')
             ->assertJsonPath('videotrons.0.orientation', 'landscape')
             ->assertJsonPath('videotrons.0.open_at', '');
     }
@@ -65,15 +68,12 @@ class AdScheduleTest extends TestCase
         $this->postJson('/api/admin/ad-schedules/block', $this->block('01:00', '03:00', '2'))->assertOk();
     }
 
-    public function test_old_client_and_bad_dates(): void
+    public function test_old_client_sending_ad_ids_still_works(): void
     {
         $this->postJson('/api/admin/ad-schedules/block', [
             'videotron_id' => $this->vt->id, 'start_at' => '08:00', 'end_at' => '09:00', 'ad_ids' => [$this->ad->id],
         ])->assertOk();
         $this->assertSame('1234567', AdSchedule::first()->days);
-
-        $this->postJson('/api/admin/ad-schedules/block', $this->block('10:00', '11:00', '1',
-            ['start_date' => '2026-12-31', 'end_date' => '2026-12-01']))->assertUnprocessable();
     }
 
     public function test_copy_schedule_never_overwrites(): void
